@@ -1,0 +1,8 @@
+{
+  "name": "kt-ena-daily-briefing",
+  "private": true,
+  "description": "KT ENA 채널 일일 브리핑 (static)",
+  "scripts": {
+    "build": "node scripts/write-config.js"
+  }
+}

@@ -1,0 +1,9 @@
+# Secrets — never commit real Supabase keys
+config.js
+
+# Local / OS
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local

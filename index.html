@@ -1,0 +1,1751 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KT ENA 채널 일일 브리핑</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script src="./config.js"></script>
+  <script src="./nielsen_data.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: {
+              950: '#070b16',
+              900: '#0b1224',
+              800: '#121a31',
+              700: '#1a2544',
+              600: '#243056'
+            },
+            accent: {
+              400: '#5b8cff',
+              500: '#3b6ef5',
+              600: '#2f5adf'
+            },
+            mint: '#3dd6c6',
+            amber: '#f0b429',
+            rose: '#f07178'
+          },
+          fontFamily: {
+            sans: ['"Pretendard"', '"Noto Sans KR"', 'Segoe UI', 'sans-serif']
+          },
+          boxShadow: {
+            panel: '0 10px 40px rgba(0,0,0,.35)'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root {
+      --grid: rgba(91, 140, 255, 0.08);
+    }
+    body {
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(59, 110, 245, 0.22), transparent 55%),
+        radial-gradient(900px 500px at 90% 0%, rgba(61, 214, 198, 0.12), transparent 50%),
+        linear-gradient(180deg, #070b16 0%, #0b1224 45%, #0a1020 100%);
+      min-height: 100vh;
+    }
+    .bg-grid {
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.55), transparent 85%);
+    }
+    .panel {
+      background: linear-gradient(180deg, rgba(26, 37, 68, 0.85), rgba(18, 26, 49, 0.92));
+      border: 1px solid rgba(91, 140, 255, 0.18);
+      backdrop-filter: blur(10px);
+    }
+    .kpi-glow { box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 12px 30px rgba(0,0,0,.25); }
+    .rank-1 { color: #f0b429; }
+    .rank-2 { color: #c0c7d6; }
+    .rank-3 { color: #cd7f32; }
+    .delta-up { color: #3dd6c6; }
+    .delta-down { color: #f07178; }
+    .sortable:hover { color: #5b8cff; }
+    .channel-dot { width: 8px; height: 8px; border-radius: 9999px; display: inline-block; }
+    textarea:focus, input:focus, select:focus {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(59, 110, 245, 0.25);
+      border-color: rgba(91, 140, 255, 0.55);
+    }
+    .toast {
+      transform: translateY(120%);
+      transition: transform .28s ease, opacity .28s ease;
+      opacity: 0;
+    }
+    .toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #2a3a64; border-radius: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+  </style>
+</head>
+<body class="text-slate-100 font-sans antialiased">
+  <div class="fixed inset-0 bg-grid pointer-events-none"></div>
+
+  <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Header -->
+    <header class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between mb-8">
+      <div>
+        <p class="text-accent-400 text-xs font-semibold tracking-[0.18em] uppercase mb-2">Nielsen Daily Briefing</p>
+        <h1 class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-white">
+          KT ENA 채널 일일 브리핑
+        </h1>
+        <p class="mt-2 text-slate-400 text-sm sm:text-base max-w-2xl">
+          ENA·Play·Drama·Story = 개인2049 · OLIFE·ONCE = 유료가구 · 전일비 지원
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 lg:justify-end">
+        <label class="panel rounded-xl px-4 py-3 flex items-center gap-3">
+          <span class="text-xs text-slate-400 uppercase tracking-wide">방송일(당일)</span>
+          <input id="datePicker" type="date" class="bg-transparent text-white text-sm font-medium border-0" />
+        </label>
+        <span id="prevDateHint" class="text-xs text-slate-500 panel rounded-xl px-3 py-3"></span>
+        <span id="dataSourceBadge" class="text-xs font-semibold rounded-xl px-3 py-3 bg-accent-500/20 text-accent-400">로컬 데이터</span>
+        <input id="excelFileInput" type="file" accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple class="hidden" />
+        <button id="btnUploadExcel" type="button" title="최대 2개 파일 비교" class="rounded-xl bg-mint/90 hover:bg-mint text-ink-950 transition px-4 py-3 text-sm font-semibold shadow-panel">
+          엑셀 업로드
+        </button>
+      </div>
+    </header>
+
+    <!-- View tabs -->
+    <nav class="flex gap-2 mb-6" role="tablist" aria-label="대시보드 보기">
+      <button type="button" id="tabDaily" role="tab" aria-selected="true" class="view-tab rounded-xl px-4 py-2.5 text-sm font-semibold bg-accent-500 text-white">
+        일일 브리핑
+      </button>
+      <button type="button" id="tabCompare" role="tab" aria-selected="false" class="view-tab rounded-xl px-4 py-2.5 text-sm font-semibold bg-ink-800 text-slate-300 border border-white/10">
+        엑셀 비교 <span class="text-[10px] font-normal opacity-80">(최대 2개)</span>
+      </button>
+    </nav>
+
+    <div id="panelDaily">
+    <!-- Section 1: KPI -->
+    <section class="mb-8" aria-labelledby="kpi-heading">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="kpi-heading" class="text-lg font-semibold text-white">핵심 요약</h2>
+        <span id="briefDateLabel" class="text-sm text-slate-400"></span>
+      </div>
+      <div id="kpiGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- Section 2: Channel rankings -->
+    <section class="mb-8" aria-labelledby="channel-heading">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+        <h2 id="channel-heading" class="text-lg font-semibold text-white">6개 채널 일일 순위 &amp; 시청률 <span class="text-sm font-normal text-accent-400">(개인2049 / 유료가구 혼합)</span></h2>
+        <div class="flex items-center gap-2 text-xs text-slate-400">
+          <span>정렬:</span>
+          <select id="sortSelect" class="bg-ink-800 border border-white/10 rounded-lg px-3 py-2 text-slate-200">
+            <option value="rating_desc">채널 시청률 높은순</option>
+            <option value="program_desc">프로그램 시청률 높은순</option>
+            <option value="rank_asc">채널순위 높은순</option>
+            <option value="delta_desc">증감률 높은순</option>
+            <option value="name_asc">채널명</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="channelCards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-5"></div>
+
+      <div class="panel rounded-2xl overflow-hidden shadow-panel">
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-ink-900/80 text-slate-400 text-xs uppercase tracking-wide">
+              <tr>
+                <th class="text-left px-4 py-3 sortable cursor-pointer" data-sort="channelRank">채널순위</th>
+                <th class="text-left px-4 py-3 sortable cursor-pointer" data-sort="channel">채널</th>
+                <th class="text-left px-4 py-3">대표 프로그램</th>
+                <th class="text-left px-4 py-3">편성</th>
+                <th class="text-right px-4 py-3 sortable cursor-pointer" data-sort="rating">채널 일평균(%)</th>
+                <th class="text-right px-4 py-3 sortable cursor-pointer" data-sort="programRating">프로그램(%)</th>
+                <th class="text-left px-4 py-3">지표</th>
+                <th class="text-right px-4 py-3 sortable cursor-pointer" data-sort="delta">전일대비</th>
+              </tr>
+            </thead>
+            <tbody id="channelTableBody" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Prime-time competition -->
+    <section class="mb-8" aria-labelledby="prime-heading">
+      <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-4">
+        <div>
+          <h2 id="prime-heading" class="text-lg font-semibold text-white">프라임타임 경쟁 분석</h2>
+          <p id="primeMetricHint" class="text-sm text-slate-400 mt-1">개인2049 · ENA / Play / Drama / Story 및 경쟁채널</p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <div class="inline-flex rounded-xl border border-white/10 overflow-hidden text-sm">
+            <button type="button" data-prime-metric="개인2049" class="prime-metric-toggle px-3 py-2 bg-accent-500 font-medium">개인2049</button>
+            <button type="button" data-prime-metric="유료가구" class="prime-metric-toggle px-3 py-2 bg-ink-800 text-slate-300">유료가구</button>
+          </div>
+          <select id="primeHour" class="bg-ink-800 border border-white/10 rounded-xl px-3 py-2 text-sm">
+            <option value="21:00">21:00</option>
+            <option value="21:30">21:30</option>
+            <option value="22:00" selected>22:00</option>
+            <option value="22:30">22:30</option>
+            <option value="23:00">23:00</option>
+          </select>
+          <div class="inline-flex rounded-xl border border-white/10 overflow-hidden text-sm">
+            <button type="button" data-chart="bar" class="chart-toggle px-3 py-2 bg-accent-500 font-medium">Bar</button>
+            <button type="button" data-chart="line" class="chart-toggle px-3 py-2 bg-ink-800 text-slate-300">Line</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+        <div class="xl:col-span-2 panel rounded-2xl p-4 sm:p-5 shadow-panel">
+          <canvas id="primeChart" height="140"></canvas>
+        </div>
+        <div class="panel rounded-2xl p-5 shadow-panel flex flex-col">
+          <h3 class="text-sm font-semibold text-accent-400 uppercase tracking-wide mb-3">분석 코멘트</h3>
+          <div id="analysisText" class="text-sm text-slate-300 leading-relaxed space-y-3 flex-1"></div>
+          <div id="primeLeader" class="mt-4 pt-4 border-t border-white/10 text-xs text-slate-400"></div>
+        </div>
+      </div>
+
+      <div class="panel rounded-2xl overflow-hidden shadow-panel mt-4">
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-ink-900/80 text-slate-400 text-xs uppercase tracking-wide">
+              <tr>
+                <th class="text-left px-4 py-3">시간</th>
+                <th class="text-left px-4 py-3">채널</th>
+                <th class="text-left px-4 py-3">프로그램</th>
+                <th class="text-right px-4 py-3">시청률(%)</th>
+                <th class="text-left px-4 py-3">구분</th>
+              </tr>
+            </thead>
+            <tbody id="primeTableBody" class="divide-y divide-white/5"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    </div><!-- /panelDaily -->
+
+    <!-- Excel compare tab -->
+    <div id="panelCompare" class="hidden mb-8">
+      <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-5">
+        <div>
+          <h2 class="text-lg font-semibold text-white">엑셀 파일 비교</h2>
+          <p class="text-sm text-slate-400 mt-1">닐슨 일일보고서 최대 2개까지 업로드해 채널 시청률을 비교합니다.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="btnCompareUpload" class="rounded-xl bg-mint/90 hover:bg-mint text-ink-950 font-semibold px-4 py-2.5 text-sm transition">엑셀 업로드</button>
+          <button type="button" id="btnCompareClear" class="rounded-xl border border-white/15 hover:border-rose/50 text-slate-300 px-4 py-2.5 text-sm transition">초기화</button>
+        </div>
+      </div>
+
+      <div id="compareSlots" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5"></div>
+
+      <div class="panel rounded-2xl overflow-hidden shadow-panel">
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-ink-900/80 text-slate-400 text-xs uppercase tracking-wide">
+              <tr>
+                <th class="text-left px-4 py-3">채널</th>
+                <th id="compareHeadA" class="text-right px-4 py-3">파일 A (%)</th>
+                <th id="compareHeadB" class="text-right px-4 py-3">파일 B (%)</th>
+                <th class="text-right px-4 py-3">차이 (B−A)</th>
+                <th class="text-left px-4 py-3">A 프로그램</th>
+                <th class="text-left px-4 py-3">B 프로그램</th>
+                <th class="text-left px-4 py-3">지표</th>
+              </tr>
+            </thead>
+            <tbody id="compareTableBody" class="divide-y divide-white/5">
+              <tr>
+                <td colspan="7" class="px-4 py-10 text-center text-slate-500">엑셀 업로드로 파일 1~2개를 선택하세요. (최대 2개)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p id="compareHint" class="mt-3 text-xs text-slate-500"></p>
+    </div>
+
+    <footer class="text-center text-xs text-slate-500 py-6 border-t border-white/5">
+      KT ENA 채널 일일 브리핑 · 엑셀 비교 최대 2파일 · Chart.js + Tailwind CSS
+    </footer>
+  </div>
+
+  <div id="toast" class="toast fixed bottom-6 right-6 z-50 panel rounded-xl px-4 py-3 text-sm shadow-panel max-w-sm"></div>
+
+  <script>
+    const CHANNEL_COLORS = {
+      'ENA': '#5b8cff',
+      'ENA Play': '#7c6cff',
+      'ENA Drama': '#3dd6c6',
+      'ENA Story': '#f0b429',
+      'OLIFE': '#64d2ff',
+      'ONCE': '#f07178',
+      'tvN': '#ff6b8a',
+      'JTBC': '#9aa4b2',
+      'MBC every1': '#a78bfa',
+      'Channel A': '#34d399',
+      '채널A': '#34d399',
+      'TV CHOSUN': '#fb923c',
+      'MBN': '#38bdf8',
+      'ENA Sports': '#8b9dc3'
+    };
+
+    const ENA_FAMILY = ['ENA', 'ENA Play', 'ENA Drama', 'ENA Story', 'OLIFE', 'ONCE'];
+
+    function mapChannelRow(c, prevMap) {
+      const rating = Number(c.rating) || 0;
+      const prev = prevMap && prevMap[c.channel];
+      const rawDelta = c.delta != null ? c.delta : c.rating_delta;
+      const delta = rawDelta != null
+        ? Number(rawDelta)
+        : (prev ? rating - (Number(prev.rating) || 0) : 0);
+      return {
+        channel: c.channel,
+        channelRank: Number(c.channel_rank != null ? c.channel_rank : c.channelRank) || 99,
+        program: c.program || '-',
+        slot: c.slot || '-',
+        rating,
+        programRating: Number(c.program_rating != null ? c.program_rating : c.programRating) || 0,
+        delta,
+        target2049: rating,
+        metric: c.metric || '개인2049'
+      };
+    }
+
+    function mapPrimeRow(p) {
+      const channel = p.channel;
+      const metric = p.metric || p.metricPrimary || (
+        usesHouseholdMetric(channel) ? '유료가구'
+          : (isEnaFamily(channel) ? '개인2049' : (p.group_type === 'ENA' || p.group === 'ENA' ? metricLabelForChannel(channel) : '개인2049'))
+      );
+      return {
+        time: p.time_slot || p.time,
+        channel,
+        program: p.program,
+        rating: Number(p.rating) || 0,
+        group: p.group_type || p.group || '경쟁',
+        metric
+      };
+    }
+
+    function mapMarketTop(mt) {
+      if (!mt) return null;
+      return {
+        channel: mt.channel,
+        channelRank: Number(mt.channelRank || mt.channel_rank || 1),
+        channelRating: Number(mt.channelRating != null ? mt.channelRating : mt.channel_rating) || 0,
+        program: mt.program || '-',
+        programRating: Number(mt.programRating != null ? mt.programRating : mt.program_rating) || 0,
+        slot: mt.slot || '-',
+        metric: mt.metric || '개인2049'
+      };
+    }
+
+    function getLocalDayBundle(dateStr) {
+      const root = window.NIELSEN_DATA;
+      if (!root || !root.days || !root.days[dateStr]) return null;
+      const day = root.days[dateStr];
+      const dates = Object.keys(root.days).sort();
+      const idx = dates.indexOf(dateStr);
+      const prevDate = idx > 0 ? dates[idx - 1] : (root.previousDate || null);
+      const prevDay = prevDate && root.days[prevDate] ? root.days[prevDate] : null;
+      const prevMap = {};
+      if (prevDay && prevDay.channels) {
+        prevDay.channels.forEach(c => { prevMap[c.channel] = c; });
+      }
+      return {
+        date: dateStr,
+        prevDate,
+        channels: (day.channels || []).map(c => mapChannelRow(c, prevMap)),
+        prime: (day.prime || []).map(mapPrimeRow),
+        marketTop: mapMarketTop(day.marketTop)
+      };
+    }
+
+    function applyBundle(bundle, sourceLabel) {
+      if (!bundle) return false;
+      state.date = bundle.date;
+      state.prevDate = bundle.prevDate || '';
+      state.channels = bundle.channels;
+      state.prime = (bundle.prime || []).map(mapPrimeRow);
+      state.marketTop = bundle.marketTop;
+      document.getElementById('datePicker').value = bundle.date;
+      document.getElementById('prevDateHint').textContent = bundle.prevDate
+        ? `전일 비교: ${bundle.prevDate}`
+        : '전일 데이터 없음';
+      document.getElementById('dataSourceBadge').textContent = sourceLabel || '로컬 데이터';
+      renderAll();
+      return true;
+    }
+
+    async function loadFromSupabase(dateStr) {
+      const cfg = window.SUPABASE_CONFIG;
+      if (!cfg || !cfg.enabled || !cfg.url || !cfg.anonKey || cfg.url.includes('YOUR_PROJECT')) {
+        return null;
+      }
+      if (typeof supabase === 'undefined' || !supabase.createClient) return null;
+      const client = supabase.createClient(cfg.url, cfg.anonKey);
+
+      const { data: channels, error: e1 } = await client
+        .from('nielsen_channel_daily')
+        .select('*')
+        .eq('report_date', dateStr)
+        .order('channel_rank', { ascending: true });
+      if (e1) throw e1;
+
+      const { data: prime, error: e2 } = await client
+        .from('nielsen_prime_slots')
+        .select('*')
+        .eq('report_date', dateStr);
+      if (e2) throw e2;
+
+      const { data: marketRows, error: e3 } = await client
+        .from('nielsen_market_top')
+        .select('*')
+        .eq('report_date', dateStr)
+        .maybeSingle();
+      if (e3) throw e3;
+
+      // previous day
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() - 1);
+      const prevDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const { data: prevChannels } = await client
+        .from('nielsen_channel_daily')
+        .select('channel,rating')
+        .eq('report_date', prevDate);
+      const prevMap = {};
+      (prevChannels || []).forEach(c => { prevMap[c.channel] = c; });
+
+      return {
+        date: dateStr,
+        prevDate: (prevChannels && prevChannels.length) ? prevDate : null,
+        channels: (channels || []).map(c => mapChannelRow(c, prevMap)),
+        prime: (prime || []).map(mapPrimeRow),
+        marketTop: mapMarketTop(marketRows)
+      };
+    }
+
+    async function loadDashboardDate(dateStr) {
+      try {
+        const remote = await loadFromSupabase(dateStr);
+        if (remote && remote.channels.length) {
+          applyBundle(remote, 'Supabase');
+          return;
+        }
+      } catch (err) {
+        console.warn('Supabase load failed, fallback to local', err);
+      }
+      const local = getLocalDayBundle(dateStr);
+      if (local) {
+        applyBundle(local, '로컬(nielsen_data.js)');
+        return;
+      }
+      showToast(`${dateStr} 데이터가 없습니다`, false);
+    }
+
+    // fallback seed from local bundle (0714)
+    const _seed = getLocalDayBundle(
+      (window.NIELSEN_DATA && window.NIELSEN_DATA.currentDate) || '2026-07-14'
+    ) || {
+      date: '2026-07-14',
+      prevDate: '2026-07-13',
+      channels: [],
+      prime: [],
+      marketTop: null
+    };
+
+    let state = {
+      date: _seed.date,
+      prevDate: _seed.prevDate || '',
+      channels: _seed.channels,
+      prime: _seed.prime,
+      marketTop: _seed.marketTop,
+      sortKey: 'rating',
+      sortDir: 'desc',
+      chartType: 'bar',
+      primeHour: '22:00',
+      primeMetric: '개인2049'
+    };
+
+    let primeChart = null;
+
+    function todayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatKRDate(iso) {
+      if (!iso) return '';
+      const [y, m, d] = iso.split('-');
+      const date = new Date(Number(y), Number(m) - 1, Number(d));
+      const week = ['일', '월', '화', '수', '목', '금', '토'][date.getDay()];
+      return `${y}년 ${Number(m)}월 ${Number(d)}일 (${week})`;
+    }
+
+    function showToast(msg, ok = true) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.toggle('border-mint/40', ok);
+      el.classList.toggle('border-rose/40', !ok);
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function channelsToCsv(rows) {
+      const header = 'channel,channelRank,program,slot,rating,delta,target2049';
+      const body = rows.map(r =>
+        [r.channel, r.channelRank, `"${r.program}"`, `"${r.slot}"`, r.rating, r.delta, r.target2049].join(',')
+      ).join('\n');
+      return header + '\n' + body;
+    }
+
+    function primeToCsv(rows) {
+      const header = 'time,channel,program,rating,group';
+      const body = rows.map(r =>
+        [r.time, r.channel, `"${r.program}"`, r.rating, r.group].join(',')
+      ).join('\n');
+      return header + '\n' + body;
+    }
+
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return [];
+      const headers = splitCsvLine(lines[0]).map(h => h.trim());
+      return lines.slice(1).map(line => {
+        const cols = splitCsvLine(line);
+        const obj = {};
+        headers.forEach((h, i) => { obj[h] = (cols[i] ?? '').trim(); });
+        return obj;
+      });
+    }
+
+    function splitCsvLine(line) {
+      const result = [];
+      let cur = '';
+      let inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQ = !inQ;
+        } else if (ch === ',' && !inQ) {
+          result.push(cur);
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur);
+      return result;
+    }
+
+    function parseChannelRows(text) {
+      const raw = parseCsv(text);
+      return raw.map(r => ({
+        channel: r.channel,
+        channelRank: Number(r.channelRank),
+        program: r.program.replace(/^"|"$/g, ''),
+        slot: r.slot.replace(/^"|"$/g, ''),
+        rating: Number(r.rating),
+        delta: Number(r.delta),
+        target2049: Number(r.target2049)
+      })).filter(r => r.channel && !Number.isNaN(r.rating));
+    }
+
+    function parsePrimeRows(text) {
+      const raw = parseCsv(text);
+      return raw.map(r => ({
+        time: r.time,
+        channel: r.channel,
+        program: r.program.replace(/^"|"$/g, ''),
+        rating: Number(r.rating),
+        group: r.group || (ENA_FAMILY.includes(r.channel) ? 'ENA' : '경쟁')
+      })).filter(r => r.time && r.channel && !Number.isNaN(r.rating));
+    }
+
+    function sortedChannels() {
+      const rows = [...state.channels];
+      const key = state.sortKey;
+      const dir = state.sortDir === 'asc' ? 1 : -1;
+      rows.sort((a, b) => {
+        let av = a[key], bv = b[key];
+        if (typeof av === 'string' || typeof bv === 'string') {
+          return String(av || '').localeCompare(String(bv || ''), 'ko') * (state.sortDir === 'asc' ? 1 : -1);
+        }
+        av = Number(av); bv = Number(bv);
+        if (!Number.isFinite(av)) av = 0;
+        if (!Number.isFinite(bv)) bv = 0;
+        return (av - bv) * dir;
+      });
+      return rows;
+    }
+
+    function renderKPIs() {
+      const channels = state.channels;
+      if (!channels.length) {
+        document.getElementById('kpiGrid').innerHTML = '<p class="text-slate-400 text-sm">데이터가 없습니다.</p>';
+        return;
+      }
+      // 요청 6개 채널의 프로그램 중 최고 시청률
+      const topProgram = [...channels].sort((a, b) => {
+        const ar = Number(a.programRating != null ? a.programRating : a.rating) || 0;
+        const br = Number(b.programRating != null ? b.programRating : b.rating) || 0;
+        return br - ar;
+      })[0];
+      const topProgramRating = Number(topProgram.programRating != null ? topProgram.programRating : topProgram.rating) || 0;
+      const marketTop = state.marketTop || null;
+      const enaChannel = channels.find(c => c.channel === 'ENA') || channels[0];
+      const primeHour = state.primeHour;
+      const hourRows = filteredPrimeHourRows();
+      const enaPrime = hourRows.filter(p => p.group === 'ENA').sort((a, b) => b.rating - a.rating)[0];
+      const rivalPrime = hourRows.filter(p => p.group !== 'ENA').sort((a, b) => b.rating - a.rating)[0];
+      const gap = enaPrime && rivalPrime ? (enaPrime.rating - rivalPrime.rating) : null;
+
+      const fmtRating = (v) => {
+        const n = Number(v) || 0;
+        return n >= 1 ? n.toFixed(2) : n.toFixed(3);
+      };
+
+      const cards = [
+        {
+          label: '당일 최고 시청률',
+          value: `${fmtRating(topProgramRating)}%`,
+          sub: `${topProgram.channel} · ${topProgram.program}`,
+          tone: 'text-accent-400'
+        },
+        {
+          label: '당일 최고 시청률 채널',
+          value: marketTop ? marketTop.channel : '—',
+          sub: marketTop
+            ? `채널 ${fmtRating(marketTop.channelRating)}% · ${marketTop.program} ${fmtRating(marketTop.programRating)}%`
+            : '데이터 없음',
+          tone: 'delta-up'
+        },
+        {
+          label: 'ENA 일평균 시청률',
+          value: `${fmtRating(enaChannel.rating)}%`,
+          sub: `${enaChannel.channel} · ${enaChannel.channelRank}위 · ${enaChannel.metric || '개인2049'}`,
+          tone: 'text-amber'
+        },
+        {
+          label: `${primeHour} 프라임 격차`,
+          value: gap === null ? '—' : `${gap >= 0 ? '+' : ''}${gap.toFixed(2)}%p`,
+          sub: enaPrime && rivalPrime
+            ? `${state.primeMetric} · ${enaPrime.channel} ${fmtRating(enaPrime.rating)}% vs ${rivalPrime.channel} ${fmtRating(rivalPrime.rating)}%`
+            : `${state.primeMetric} · 해당 시간대 데이터 없음`,
+          tone: gap !== null && gap >= 0 ? 'delta-up' : 'delta-down'
+        }
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = cards.map(c => `
+        <article class="panel kpi-glow rounded-2xl p-5">
+          <p class="text-xs uppercase tracking-wider text-slate-400 mb-2">${c.label}</p>
+          <p class="text-3xl font-bold ${c.tone} tabular-nums">${c.value}</p>
+          <p class="mt-2 text-sm text-slate-300 truncate" title="${c.sub}">${c.sub}</p>
+        </article>
+      `).join('');
+    }
+
+    function fmtPct(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return '—';
+      return n >= 1 ? n.toFixed(2) : n.toFixed(3);
+    }
+
+    function renderChannelCards() {
+      const rows = sortedChannels();
+      document.getElementById('channelCards').innerHTML = rows.map(r => {
+        const color = CHANNEL_COLORS[r.channel] || '#5b8cff';
+        const deltaCls = r.delta >= 0 ? 'delta-up' : 'delta-down';
+        const deltaSign = r.delta >= 0 ? '+' : '';
+        const metric = r.metric || metricLabelForChannel(r.channel);
+        const progRt = r.programRating != null ? r.programRating : null;
+        return `
+          <article class="panel rounded-2xl p-4 shadow-panel">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="channel-dot" style="background:${color}"></span>
+                <div class="min-w-0">
+                  <h3 class="font-semibold text-white truncate">${r.channel}</h3>
+                  <p class="text-xs text-slate-400">채널순위 <span class="text-slate-200 font-medium">${r.channelRank}위</span>
+                    · <span class="text-accent-400">${metric}</span></p>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-2xl font-bold tabular-nums" style="color:${color}">${fmtPct(r.rating)}%</p>
+                <p class="text-xs text-slate-500">채널 일평균</p>
+                <p class="text-xs ${deltaCls}">${deltaSign}${r.delta.toFixed(2)}%p</p>
+              </div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-white/5">
+              <div class="flex items-start justify-between gap-2">
+                <p class="text-sm text-slate-200 truncate min-w-0">${r.program}</p>
+                <p class="text-sm font-semibold tabular-nums shrink-0" style="color:${color}">${progRt != null ? fmtPct(progRt) + '%' : '—'}</p>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">${r.slot} · 프로그램 시청률</p>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function renderChannelTable() {
+      const rows = sortedChannels();
+      document.getElementById('channelTableBody').innerHTML = rows.map((r) => {
+        const color = CHANNEL_COLORS[r.channel] || '#5b8cff';
+        const deltaCls = r.delta >= 0 ? 'delta-up' : 'delta-down';
+        const deltaSign = r.delta >= 0 ? '▲' : '▼';
+        const rankCls = r.channelRank <= 3 ? `rank-${r.channelRank}` : 'text-slate-300';
+        const metric = r.metric || metricLabelForChannel(r.channel);
+        const progRt = r.programRating != null ? r.programRating : null;
+        return `
+          <tr class="hover:bg-white/[0.03]">
+            <td class="px-4 py-3 font-semibold ${rankCls}">${r.channelRank}</td>
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center gap-2">
+                <span class="channel-dot" style="background:${color}"></span>
+                <span class="font-medium">${r.channel}</span>
+              </span>
+            </td>
+            <td class="px-4 py-3 text-slate-200">${r.program}</td>
+            <td class="px-4 py-3 text-slate-400 whitespace-nowrap">${r.slot}</td>
+            <td class="px-4 py-3 text-right font-semibold tabular-nums" style="color:${color}">${fmtPct(r.rating)}</td>
+            <td class="px-4 py-3 text-right font-semibold tabular-nums text-mint">${progRt != null ? fmtPct(progRt) : '—'}</td>
+            <td class="px-4 py-3 text-xs text-accent-400 whitespace-nowrap">${metric}</td>
+            <td class="px-4 py-3 text-right tabular-nums ${deltaCls}">${deltaSign} ${Math.abs(r.delta).toFixed(2)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function resolvePrimeMetric(p) {
+      if (p.metric) return p.metric;
+      if (usesHouseholdMetric(p.channel)) return '유료가구';
+      if (isEnaFamily(p.channel)) return '개인2049';
+      return '개인2049';
+    }
+
+    function hasStructuredPrimeRivals(metric) {
+      return state.prime.some(p => p.metric === metric && p.group === '경쟁');
+    }
+
+    function filteredPrimeHourRows() {
+      const hour = state.prime.filter(p => p.time === state.primeHour);
+      const metric = state.primeMetric;
+
+      // TOP10 등 지표별 경쟁채널이 분리돼 있으면 해당 metric만 표시
+      if (hasStructuredPrimeRivals(metric)) {
+        return hour
+          .filter(p => resolvePrimeMetric(p) === metric)
+          .sort((a, b) => b.rating - a.rating);
+      }
+
+      // 레거시(혼합) 데이터: ENA계열은 지표별 분리, 경쟁채널은 양쪽에 비교용으로 표시
+      return hour
+        .filter(p => {
+          const isRival = p.group === '경쟁' || !isEnaFamily(p.channel);
+          if (isRival) return true;
+          if (metric === '유료가구') return usesHouseholdMetric(p.channel);
+          return !usesHouseholdMetric(p.channel);
+        })
+        .sort((a, b) => b.rating - a.rating);
+    }
+
+    function updatePrimeMetricHint() {
+      const el = document.getElementById('primeMetricHint');
+      if (!el) return;
+      el.textContent = state.primeMetric === '유료가구'
+        ? '유료가구 · OLIFE / ONCE vs 유료가구 TOP10 채널'
+        : '개인2049 · ENA / Play / Drama / Story vs 개인2049 TOP10';
+    }
+
+    function buildAnalysis(hourRows) {
+      if (!hourRows.length) {
+        return { html: '<p>선택한 시간대·지표에 표시할 데이터가 없습니다.</p>', leader: '' };
+      }
+      const sorted = [...hourRows].sort((a, b) => b.rating - a.rating);
+      const winner = sorted[0];
+      const enaRows = sorted.filter(r => r.group === 'ENA');
+      const rivals = sorted.filter(r => r.group !== 'ENA');
+      const topEna = enaRows[0];
+      const topRival = rivals[0];
+      const metricLabel = state.primeMetric;
+      const familyLabel = state.primeMetric === '유료가구' ? 'OLIFE·ONCE' : 'ENA 계열';
+      const shareNote = topEna
+        ? (topRival
+          ? (topEna.rating >= topRival.rating
+            ? `<p><strong class="text-mint">${topEna.channel}</strong>의 <em>${topEna.program}</em>이 ${state.primeHour} (${metricLabel})에서 경쟁 채널 1위(${topRival.channel} ${topRival.rating.toFixed(2)}%)를 <strong>${(topEna.rating - topRival.rating).toFixed(2)}%p</strong> 앞서고 있습니다.</p>`
+            : `<p><strong class="text-rose">${topRival.channel}</strong>(${topRival.rating.toFixed(2)}%)가 앞서며, ${familyLabel} 최고는 <strong class="text-accent-400">${topEna.channel}</strong> ${topEna.rating.toFixed(2)}%입니다. 격차 <strong>${(topRival.rating - topEna.rating).toFixed(2)}%p</strong>.</p>`)
+          : `<p>${familyLabel} 내 최고는 <strong class="text-accent-400">${topEna.channel}</strong> ${topEna.rating.toFixed(2)}%입니다.</p>`)
+        : `<p>해당 시간대 ${familyLabel} 편성 데이터가 없습니다. 경쟁 채널 1위는 ${winner.channel} ${winner.rating.toFixed(2)}%입니다.</p>`;
+
+      const portfolio = enaRows.length
+        ? `<p>${familyLabel} ${enaRows.length}개 프로그램 합산 시점 시청률 평균은 <strong>${(enaRows.reduce((s, r) => s + r.rating, 0) / enaRows.length).toFixed(2)}%</strong>입니다. <span class="text-slate-500">(${metricLabel})</span></p>`
+        : '';
+
+      const tip = topEna && topEna.rating >= 2.5
+        ? '<p class="text-slate-400">※ 프라임 본방 영향력이 뚜렷합니다. 후속·미니편성 연계 모멘텀을 점검하세요.</p>'
+        : '<p class="text-slate-400">※ 점유율 방어가 필요한 구간입니다. 경쟁사 히트작 대항 편성·홍보 강도를 점검하세요.</p>';
+
+      return {
+        html: shareNote + portfolio + tip,
+        leader: `타임슬롯 1위 (${metricLabel}): ${winner.channel} · ${winner.program} · ${winner.rating.toFixed(2)}%`
+      };
+    }
+
+    function renderPrimeTable() {
+      const hourRows = filteredPrimeHourRows();
+      document.getElementById('primeTableBody').innerHTML = hourRows.length
+        ? hourRows.map(r => {
+            const color = CHANNEL_COLORS[r.channel] || '#94a3b8';
+            const metric = state.primeMetric;
+            const badge = r.group === 'ENA'
+              ? '<span class="text-[10px] px-2 py-0.5 rounded-md bg-accent-500/20 text-accent-400 font-semibold">ENA</span>'
+              : '<span class="text-[10px] px-2 py-0.5 rounded-md bg-white/10 text-slate-400 font-semibold">경쟁</span>';
+            return `
+              <tr class="hover:bg-white/[0.03]">
+                <td class="px-4 py-3 text-slate-400">${r.time}</td>
+                <td class="px-4 py-3">
+                  <span class="inline-flex items-center gap-2">
+                    <span class="channel-dot" style="background:${color}"></span>${r.channel}
+                  </span>
+                </td>
+                <td class="px-4 py-3">${r.program}</td>
+                <td class="px-4 py-3 text-right font-semibold tabular-nums" style="color:${color}">${r.rating.toFixed(2)}</td>
+                <td class="px-4 py-3">
+                  ${badge}
+                  <span class="text-[10px] text-slate-500 ml-1">${metric}</span>
+                </td>
+              </tr>
+            `;
+          }).join('')
+        : '<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">해당 지표·시간대 데이터가 없습니다.</td></tr>';
+
+      const analysis = buildAnalysis(hourRows);
+      document.getElementById('analysisText').innerHTML = analysis.html;
+      document.getElementById('primeLeader').textContent = analysis.leader;
+    }
+
+    function renderChart() {
+      const hourRows = filteredPrimeHourRows();
+      updatePrimeMetricHint();
+      const labels = hourRows.map(r => r.channel);
+      const data = hourRows.map(r => r.rating);
+      const colors = hourRows.map(r => CHANNEL_COLORS[r.channel] || '#64748b');
+      const ctx = document.getElementById('primeChart');
+
+      if (primeChart) primeChart.destroy();
+
+      const common = {
+        labels,
+        datasets: [{
+          label: `${state.primeHour} ${state.primeMetric} (%)`,
+          data,
+          backgroundColor: colors.map(c => c + 'cc'),
+          borderColor: colors,
+          borderWidth: 2,
+          borderRadius: 8,
+          tension: 0.35,
+          fill: false,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          pointBackgroundColor: colors
+        }]
+      };
+
+      primeChart = new Chart(ctx, {
+        type: state.chartType,
+        data: common,
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel(ctx) {
+                  const row = hourRows[ctx.dataIndex];
+                  return row ? `${row.program} · ${row.group} · ${state.primeMetric}` : '';
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8', maxRotation: 45, minRotation: 0 },
+              grid: { color: 'rgba(148,163,184,0.08)' }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                color: '#94a3b8',
+                callback: v => v + '%'
+              },
+              grid: { color: 'rgba(148,163,184,0.1)' },
+              title: { display: true, text: `시청률 (%) · ${state.primeMetric}`, color: '#64748b' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderAll() {
+      document.getElementById('briefDateLabel').textContent = formatKRDate(state.date);
+      renderKPIs();
+      renderChannelCards();
+      renderChannelTable();
+      renderPrimeTable();
+      renderChart();
+    }
+
+    function excelSerialToHms(v) {
+      if (v == null || v === '') return null;
+      if (typeof v === 'string' && /^\d{1,2}:\d{2}/.test(v)) {
+        const parts = v.split(':').map(Number);
+        const h = parts[0] || 0;
+        const m = parts[1] || 0;
+        const s = parts[2] || 0;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n)) return null;
+      const totalSec = Math.round(n * 86400);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function hmsToMinutes(hms) {
+      if (!hms) return null;
+      const parts = String(hms).split(':').map(Number);
+      const h = parts[0] || 0;
+      const m = parts[1] || 0;
+      const s = parts[2] || 0;
+      return h * 60 + m + s / 60;
+    }
+
+    function overlapsHalfHour(startHms, endHms, bucket) {
+      const slotStart = hmsToMinutes(bucket + ':00');
+      if (slotStart == null) return false;
+      const slotEnd = slotStart + 30;
+      let s = hmsToMinutes(startHms);
+      let e = hmsToMinutes(endHms);
+      if (s == null || e == null) return false;
+      if (e <= s) e += 24 * 60;
+      return s < slotEnd && e > slotStart;
+    }
+
+    function normalizeChannelName(name) {
+      if (!name) return '';
+      const raw = String(name).trim().replace(/\s+/g, ' ');
+      const upper = raw.toUpperCase();
+      const map = {
+        'ENA': 'ENA',
+        'ENA PLAY': 'ENA Play',
+        'ENA DRAMA': 'ENA Drama',
+        'ENA STORY': 'ENA Story',
+        'ENA SPORTS': 'ENA Sports',
+        'OLIFE': 'OLIFE',
+        'ONCE': 'ONCE',
+        '채널A': '채널A',
+        'CHANNEL A': '채널A',
+        'MBC EVERY1': 'MBC every1',
+        'TVN': 'tvN',
+        'TVN STORY': 'tvN STORY',
+        'TVN SHOW': 'tvN SHOW',
+        'TVN DRAMA': 'tvN DRAMA'
+      };
+      return map[upper] || map[raw] || raw;
+    }
+
+    function isEnaFamily(channel) {
+      const n = normalizeChannelName(channel);
+      return ENA_FAMILY.some(c => c.toLowerCase() === n.toLowerCase());
+    }
+
+    function cell(row, idx) {
+      if (!row || idx < 0 || idx >= row.length) return '';
+      const v = row[idx];
+      return v == null ? '' : String(v).trim();
+    }
+
+    function usesHouseholdMetric(channel) {
+      const n = normalizeChannelName(channel);
+      return n === 'OLIFE' || n === 'ONCE';
+    }
+
+    function pickPrimaryMetricIndex(metricNames, preferHousehold) {
+      const names = metricNames.map(n => String(n || ''));
+      if (preferHousehold) {
+        const hh = names.findIndex(n => /유료/.test(n));
+        if (hh >= 0) return hh;
+      }
+      const t2049 = names.findIndex(n => /2049/.test(n));
+      if (t2049 >= 0) return t2049;
+      const hh = names.findIndex(n => /유료/.test(n));
+      if (hh >= 0) return hh;
+      return 0;
+    }
+
+    function metricLabelForChannel(channel) {
+      return usesHouseholdMetric(channel) ? '유료가구' : '개인2049';
+    }
+
+    function parseReportDateFromSheet(rows) {
+      for (let i = 0; i < Math.min(8, rows.length); i++) {
+        const line = (rows[i] || []).map(c => (c == null ? '' : String(c))).join(' ');
+        const m = line.match(/(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/);
+        if (m) {
+          return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+        }
+      }
+      return null;
+    }
+
+    function sheetToRows(workbook, sheetName) {
+      const sheet = workbook.Sheets[sheetName];
+      if (!sheet) return [];
+      return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true });
+    }
+
+    function findBlockStart(segRow, prefer2049) {
+      const blockStarts = [0, 7, 14, 21];
+      for (const bs of blockStarts) {
+        const label = `${cell(segRow, bs)} ${cell(segRow, bs + 1)}`;
+        if (prefer2049 && /2049/.test(label)) return bs;
+        if (!prefer2049 && /수도권/.test(label) && /유료/.test(label)) return bs;
+      }
+      return 0;
+    }
+
+    function parseChannelRankingsFromSheet(rows, prefer2049) {
+      let headerIdx = -1;
+      for (let i = 0; i < rows.length; i++) {
+        if (cell(rows[i], 0) === 'No.' && /채널/.test(cell(rows[i], 1))) {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx < 0) return {};
+      const segRow = headerIdx > 0 ? rows[headerIdx - 1] : [];
+      const blockStart = findBlockStart(segRow, prefer2049);
+      const found = {};
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const r = rows[i];
+        const rankRaw = cell(r, blockStart);
+        const chRaw = cell(r, blockStart + 1);
+        if (!chRaw || !rankRaw) continue;
+        const rankNo = Number(rankRaw);
+        if (!Number.isFinite(rankNo)) continue;
+        const channel = normalizeChannelName(chRaw);
+        const key = ENA_FAMILY.find(c => c.toLowerCase() === channel.toLowerCase());
+        if (!key || found[key]) continue;
+        const rating = Number(cell(r, blockStart + 2)) || 0;
+        found[key] = { channel: key, channelRank: rankNo, rating };
+      }
+      return found;
+    }
+
+    function mergeHybridChannelRankings(rank2049, rankHH) {
+      return ENA_FAMILY.map(ch => {
+        const useHh = usesHouseholdMetric(ch);
+        const src = useHh ? rankHH[ch] : rank2049[ch];
+        const rating = src ? src.rating : 0;
+        return {
+          channel: ch,
+          channelRank: src ? src.channelRank : 99,
+          program: '-',
+          slot: '-',
+          rating,
+          delta: 0,
+          target2049: rating,
+          metric: metricLabelForChannel(ch)
+        };
+      });
+    }
+
+    function parseCompetitorBlocks(rows, sheetName) {
+      const programs = [];
+      for (let i = 0; i < rows.length - 2; i++) {
+        const r = rows[i];
+        const next = rows[i + 1];
+        if (cell(next, 0) !== '시작시간') continue;
+
+        const leftCh = normalizeChannelName(cell(r, 0));
+        const rightCh = normalizeChannelName(cell(r, 10));
+        if (!leftCh) continue;
+
+        const metricRow = rows[i + 2] || [];
+        const leftMetrics = [cell(metricRow, 3), cell(metricRow, 4), cell(metricRow, 5)];
+        const rightMetrics = [cell(metricRow, 13), cell(metricRow, 14), cell(metricRow, 15)];
+        const rightResolved = rightMetrics.some(Boolean) ? rightMetrics : leftMetrics;
+        const sheetIsHhFocus = usesHouseholdMetric(leftCh) || usesHouseholdMetric(rightCh);
+
+        for (let j = i + 3; j < rows.length; j++) {
+          const rr = rows[j];
+          const a0 = cell(rr, 0);
+          if (a0 === '시작시간') break;
+          if (
+            j + 1 < rows.length &&
+            cell(rows[j + 1], 0) === '시작시간' &&
+            a0 &&
+            a0 !== '하루 전체' &&
+            Number.isNaN(Number(a0)) &&
+            !/^\d/.test(a0)
+          ) break;
+
+          const sides = [
+            { ch: leftCh, off: 0, metrics: leftMetrics },
+            { ch: rightCh, off: 10, metrics: rightResolved }
+          ];
+
+          for (const side of sides) {
+            if (!side.ch) continue;
+            const stRaw = rr[side.off];
+            const prog = cell(rr, side.off + 2);
+            const isTotal = String(stRaw == null ? '' : stRaw).trim() === '하루 전체';
+            if (!prog && !isTotal) continue;
+
+            const vals = [
+              Number(rr[side.off + 3]),
+              Number(rr[side.off + 4]),
+              Number(rr[side.off + 5])
+            ].map(v => (Number.isFinite(v) ? v : 0));
+
+            const preferHh = usesHouseholdMetric(side.ch)
+              ? true
+              : (isEnaFamily(side.ch) && !usesHouseholdMetric(side.ch) ? false : sheetIsHhFocus);
+            // ENA core always 2049; OLIFE/ONCE always HH; rivals follow sheet focus
+            const primaryIdx = pickPrimaryMetricIndex(side.metrics, preferHh);
+            const primary = vals[primaryIdx] ?? vals[0];
+            const idx2049 = side.metrics.findIndex(n => /2049/.test(n));
+            const idxHh = side.metrics.findIndex(n => /유료/.test(n));
+            const rating2049 = idx2049 >= 0 ? vals[idx2049] : primary;
+            const ratingHh = idxHh >= 0 ? vals[idxHh] : primary;
+            const has2049 = idx2049 >= 0 || !preferHh;
+            const hasHh = idxHh >= 0 || preferHh;
+            const metricPrimary = preferHh ? '유료가구' : '개인2049';
+
+            if (isTotal) {
+              programs.push({
+                channel: side.ch,
+                start: null,
+                end: null,
+                program: '하루 전체',
+                rating: primary,
+                rating2049,
+                ratingHh,
+                has2049,
+                hasHh,
+                isDailyTotal: true,
+                sheetName,
+                metricPrimary
+              });
+              continue;
+            }
+
+            const start = excelSerialToHms(stRaw);
+            const end = excelSerialToHms(rr[side.off + 1]);
+            if (!start) continue;
+
+            programs.push({
+              channel: side.ch,
+              start,
+              end: end || start,
+              program: prog,
+              rating: primary,
+              rating2049,
+              ratingHh,
+              has2049,
+              hasHh,
+              isDailyTotal: false,
+              sheetName,
+              metricPrimary
+            });
+          }
+
+          if (a0 === '하루 전체' || cell(rr, 10) === '하루 전체') break;
+        }
+      }
+      return programs;
+    }
+
+    function enrichChannelsWithPrograms(channels, programRows) {
+      return channels.map(ch => {
+        const list = programRows.filter(p =>
+          !p.isDailyTotal &&
+          p.channel.toLowerCase() === ch.channel.toLowerCase()
+        );
+        if (!list.length) return { ...ch, metric: metricLabelForChannel(ch.channel) };
+
+        const scored = [...list].sort((a, b) => {
+          const aBon = /<본>/.test(a.program) ? 1 : 0;
+          const bBon = /<본>/.test(b.program) ? 1 : 0;
+          if (bBon !== aBon) return bBon - aBon;
+          return b.rating - a.rating;
+        });
+        const best = scored[0];
+
+        return {
+          ...ch,
+          program: best.program,
+          slot: `${best.start.slice(0, 5)}~${best.end.slice(0, 5)}`,
+          programRating: Number(best.rating) || 0,
+          metric: metricLabelForChannel(ch.channel)
+        };
+      });
+    }
+
+    function parseTopChannelList(rows, prefer2049, limit = 10) {
+      let headerIdx = -1;
+      for (let i = 0; i < rows.length; i++) {
+        if (cell(rows[i], 0) === 'No.' && /채널/.test(cell(rows[i], 1))) {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx < 0) return [];
+      const segRow = headerIdx > 0 ? rows[headerIdx - 1] : [];
+      const blockStart = findBlockStart(segRow, prefer2049);
+      const list = [];
+      for (let i = headerIdx + 1; i < rows.length && list.length < limit; i++) {
+        const r = rows[i];
+        const rankNo = Number(cell(r, blockStart));
+        const chRaw = cell(r, blockStart + 1);
+        if (!chRaw || !Number.isFinite(rankNo)) continue;
+        const channel = normalizeChannelName(chRaw);
+        if (!channel || list.some(x => x.channel.toLowerCase() === channel.toLowerCase())) continue;
+        list.push({
+          channel,
+          channelRank: rankNo,
+          rating: Number(cell(r, blockStart + 2)) || 0
+        });
+      }
+      return list;
+    }
+
+    function buildPrimeFromPrograms(programRows, options = {}) {
+      const hours = ['21:00', '21:30', '22:00', '22:30', '23:00'];
+      const topHh = options.topHhChannels || [];
+      const top2049 = options.top2049Channels || [];
+      const prime = [];
+
+      const focusFor = (metric) => {
+        const set = new Set();
+        if (metric === '유료가구') {
+          ['OLIFE', 'ONCE'].forEach(c => set.add(c));
+          topHh.forEach(c => set.add(c.channel));
+        } else {
+          ['ENA', 'ENA Play', 'ENA Drama', 'ENA Story'].forEach(c => set.add(c));
+          top2049.forEach(c => set.add(c.channel));
+        }
+        return set;
+      };
+
+      for (const metric of ['개인2049', '유료가구']) {
+        const focus = focusFor(metric);
+        const dailyFallback = metric === '유료가구' ? topHh : top2049;
+
+        for (const h of hours) {
+          const overlapping = programRows.filter(p => !p.isDailyTotal && p.start && overlapsHalfHour(p.start, p.end, h));
+          const byChannel = new Map();
+
+          for (const p of overlapping) {
+            const ch = normalizeChannelName(p.channel);
+            if (!focus.has(ch) && ![...focus].some(f => f.toLowerCase() === ch.toLowerCase())) {
+              // still allow exact focus match via case-insensitive
+              const hit = [...focus].find(f => f.toLowerCase() === ch.toLowerCase());
+              if (!hit) continue;
+            }
+
+            let rating;
+            if (metric === '유료가구') {
+              if (p.hasHh === false && p.metricPrimary !== '유료가구' && !usesHouseholdMetric(ch)) {
+                // allow if ratingHh column exists as number distinct path
+                if (p.ratingHh == null) continue;
+              }
+              rating = Number(p.ratingHh != null ? p.ratingHh : p.rating);
+            } else {
+              if (p.has2049 === false && p.metricPrimary !== '개인2049' && !isEnaFamily(ch)) {
+                if (p.rating2049 == null) continue;
+              }
+              rating = Number(p.rating2049 != null ? p.rating2049 : p.rating);
+            }
+            if (!Number.isFinite(rating)) continue;
+
+            const key = [...focus].find(f => f.toLowerCase() === ch.toLowerCase()) || ch;
+            const prev = byChannel.get(key);
+            if (!prev || rating > prev.rating || (/<본>/.test(p.program) && !/<본>/.test(prev.program) && rating >= prev.rating * 0.9)) {
+              byChannel.set(key, {
+                time: h,
+                channel: key,
+                program: p.program,
+                rating,
+                group: isEnaFamily(key) ? 'ENA' : '경쟁',
+                metric
+              });
+            }
+          }
+
+          // TOP 채널에 해당 시간 편성이 없으면 일평균으로 보완
+          for (const t of dailyFallback) {
+            const key = t.channel;
+            if (byChannel.has(key)) continue;
+            if (!focus.has(key)) continue;
+            byChannel.set(key, {
+              time: h,
+              channel: key,
+              program: '일평균(편성없음)',
+              rating: Number(t.rating) || 0,
+              group: isEnaFamily(key) ? 'ENA' : '경쟁',
+              metric
+            });
+          }
+
+          // OLIFE/ONCE 또는 ENA 코어가 없으면 스킵하지 않되, 있는 것만
+          const rows = [...byChannel.values()].sort((a, b) => b.rating - a.rating);
+
+          // 유료가구: OLIFE/ONCE 우선 표시 + TOP10 경쟁 (최대 12)
+          // 개인2049: ENA 코어 + TOP10 경쟁
+          const ena = rows.filter(r => r.group === 'ENA');
+          const rivals = rows.filter(r => r.group !== 'ENA').slice(0, 10);
+          prime.push(...ena, ...rivals);
+        }
+      }
+      return prime;
+    }
+
+    function parseMarketTop(personalRows, programRows) {
+      let headerIdx = -1;
+      for (let i = 0; i < personalRows.length; i++) {
+        if (cell(personalRows[i], 0) === 'No.' && /채널/.test(cell(personalRows[i], 1))) {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx < 0) return null;
+      const segRow = headerIdx > 0 ? personalRows[headerIdx - 1] : [];
+      const blockStart = findBlockStart(segRow, true);
+      let top = null;
+      for (let i = headerIdx + 1; i < personalRows.length; i++) {
+        const rankNo = Number(cell(personalRows[i], blockStart));
+        if (rankNo !== 1) continue;
+        const ch = normalizeChannelName(cell(personalRows[i], blockStart + 1));
+        const rating = Number(cell(personalRows[i], blockStart + 2)) || 0;
+        if (ch) {
+          top = { channel: ch, channelRank: 1, channelRating: rating };
+          break;
+        }
+      }
+      if (!top) return null;
+
+      const list = programRows.filter(p =>
+        !p.isDailyTotal &&
+        normalizeChannelName(p.channel).toLowerCase() === top.channel.toLowerCase()
+      );
+      let program = '-';
+      let programRating = top.channelRating;
+      let slot = '-';
+      if (list.length) {
+        const best = [...list].sort((a, b) => {
+          const aBon = /<본>/.test(a.program) ? 1 : 0;
+          const bBon = /<본>/.test(b.program) ? 1 : 0;
+          if (bBon !== aBon) return bBon - aBon;
+          return b.rating - a.rating;
+        })[0];
+        program = best.program;
+        programRating = Number(best.rating) || 0;
+        slot = `${best.start.slice(0, 5)}~${best.end.slice(0, 5)}`;
+      }
+
+      return {
+        channel: top.channel,
+        channelRank: 1,
+        channelRating: top.channelRating,
+        program,
+        programRating,
+        slot,
+        metric: '개인2049'
+      };
+    }
+
+    function parseNielsenWorkbook(workbook, fileName) {
+      const personalName = workbook.SheetNames.find(n => n === '개인' || /^개인/.test(n));
+      const hhName = workbook.SheetNames.find(n => /유료|가입가구/.test(n));
+      const personalRows = personalName ? sheetToRows(workbook, personalName) : [];
+      const hhRows = hhName ? sheetToRows(workbook, hhName) : [];
+      const reportDate = parseReportDateFromSheet(personalRows) ||
+        parseReportDateFromSheet(hhRows) ||
+        parseReportDateFromSheet(sheetToRows(workbook, workbook.SheetNames[0]));
+
+      const rank2049 = parseChannelRankingsFromSheet(personalRows, true);
+      const rankHH = parseChannelRankingsFromSheet(hhRows, false);
+      let channels = mergeHybridChannelRankings(rank2049, rankHH);
+
+      const competitorSheets = workbook.SheetNames.filter(n => /경쟁채널/.test(n));
+      let allPrograms = [];
+      for (const name of competitorSheets) {
+        allPrograms = allPrograms.concat(parseCompetitorBlocks(sheetToRows(workbook, name), name));
+      }
+
+      channels = enrichChannelsWithPrograms(channels, allPrograms);
+      const topHhChannels = parseTopChannelList(hhRows, false, 10);
+      const top2049Channels = parseTopChannelList(personalRows, true, 10);
+      const prime = buildPrimeFromPrograms(allPrograms, { topHhChannels, top2049Channels });
+      const marketTop = parseMarketTop(personalRows, allPrograms);
+
+      if (!channels.some(c => c.rating > 0) && !prime.length) {
+        throw new Error('닐슨 일일보고서 형식의 채널/편성 데이터를 찾지 못했습니다.');
+      }
+
+      return {
+        reportDate,
+        channels,
+        prime,
+        marketTop,
+        fileName,
+        metric: 'ENA계열=개인2049 / OLIFE·ONCE=유료가구'
+      };
+    }
+
+    const excelFiles = []; // max 2 parsed bundles
+
+    function setActiveTab(which) {
+      const daily = which === 'daily';
+      document.getElementById('panelDaily').classList.toggle('hidden', !daily);
+      document.getElementById('panelCompare').classList.toggle('hidden', daily);
+      const tabDaily = document.getElementById('tabDaily');
+      const tabCompare = document.getElementById('tabCompare');
+      tabDaily.setAttribute('aria-selected', daily ? 'true' : 'false');
+      tabCompare.setAttribute('aria-selected', daily ? 'false' : 'true');
+      tabDaily.className = `view-tab rounded-xl px-4 py-2.5 text-sm font-semibold ${daily ? 'bg-accent-500 text-white' : 'bg-ink-800 text-slate-300 border border-white/10'}`;
+      tabCompare.className = `view-tab rounded-xl px-4 py-2.5 text-sm font-semibold ${!daily ? 'bg-accent-500 text-white' : 'bg-ink-800 text-slate-300 border border-white/10'}`;
+    }
+
+    function sortExcelFilesByDate() {
+      excelFiles.sort((a, b) => String(a.reportDate || '').localeCompare(String(b.reportDate || '')));
+    }
+
+    function renderCompareSlots() {
+      const el = document.getElementById('compareSlots');
+      const labels = ['파일 A (기준)', '파일 B (비교)'];
+      el.innerHTML = [0, 1].map(i => {
+        const f = excelFiles[i];
+        if (!f) {
+          return `<div class="panel rounded-2xl p-5 border border-dashed border-white/15 text-slate-500">
+            <p class="text-xs uppercase tracking-wide mb-2">${labels[i]}</p>
+            <p class="text-sm">비어 있음 · ${2 - excelFiles.length}개 더 업로드 가능</p>
+          </div>`;
+        }
+        return `<div class="panel rounded-2xl p-5 shadow-panel">
+          <p class="text-xs uppercase tracking-wide text-accent-400 mb-2">${labels[i]}</p>
+          <p class="text-sm font-semibold text-white truncate" title="${f.fileName}">${f.fileName}</p>
+          <p class="text-xs text-slate-400 mt-2">방송일 ${f.reportDate || '-'}</p>
+          <p class="text-xs text-slate-500 mt-1">채널 ${f.channels.length} · 프라임 ${f.prime.length}</p>
+        </div>`;
+      }).join('');
+    }
+
+    function renderCompareTable() {
+      const body = document.getElementById('compareTableBody');
+      const headA = document.getElementById('compareHeadA');
+      const headB = document.getElementById('compareHeadB');
+      const hint = document.getElementById('compareHint');
+
+      if (!excelFiles.length) {
+        headA.textContent = '파일 A (%)';
+        headB.textContent = '파일 B (%)';
+        body.innerHTML = '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">엑셀 업로드로 파일 1~2개를 선택하세요. (최대 2개)</td></tr>';
+        hint.textContent = '';
+        return;
+      }
+
+      const a = excelFiles[0];
+      const b = excelFiles[1] || null;
+      headA.textContent = `${a.reportDate || 'A'} (%)`;
+      headB.textContent = b ? `${b.reportDate || 'B'} (%)` : '파일 B (%)';
+
+      const mapA = {};
+      a.channels.forEach(c => { mapA[c.channel] = c; });
+      const mapB = {};
+      if (b) b.channels.forEach(c => { mapB[c.channel] = c; });
+
+      const names = ENA_FAMILY.filter(ch => mapA[ch] || mapB[ch]);
+      if (!names.length) {
+        body.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">비교할 채널 데이터가 없습니다.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = names.map(ch => {
+        const ca = mapA[ch];
+        const cb = mapB[ch];
+        const ra = ca ? Number(ca.rating) : null;
+        const rb = cb ? Number(cb.rating) : null;
+        const delta = (ra != null && rb != null) ? rb - ra : null;
+        const deltaCls = delta == null ? 'text-slate-500' : (delta >= 0 ? 'delta-up' : 'delta-down');
+        const deltaTxt = delta == null ? '-' : `${delta >= 0 ? '+' : ''}${delta.toFixed(3)}`;
+        return `<tr class="hover:bg-white/[0.03]">
+          <td class="px-4 py-3 font-medium text-white">${ch}</td>
+          <td class="px-4 py-3 text-right tabular-nums">${ra != null ? ra.toFixed(3) : '-'}</td>
+          <td class="px-4 py-3 text-right tabular-nums">${rb != null ? rb.toFixed(3) : '-'}</td>
+          <td class="px-4 py-3 text-right tabular-nums ${deltaCls}">${deltaTxt}</td>
+          <td class="px-4 py-3 text-slate-300 max-w-[10rem] truncate" title="${ca ? (ca.program || '') : ''}">${ca ? (ca.program || '-') : '-'}</td>
+          <td class="px-4 py-3 text-slate-300 max-w-[10rem] truncate" title="${cb ? (cb.program || '') : ''}">${cb ? (cb.program || '-') : '-'}</td>
+          <td class="px-4 py-3 text-xs text-slate-400">${(cb || ca || {}).metric || '-'}</td>
+        </tr>`;
+      }).join('');
+
+      hint.textContent = b
+        ? `차이 = B(${b.reportDate}) − A(${a.reportDate}). 날짜가 빠른 파일이 A로 정렬됩니다.`
+        : '파일 1개만 있습니다. 하나 더 올리면 비교표가 완성됩니다.';
+    }
+
+    function latestExcelReportDate() {
+      const dates = excelFiles.map(f => f.reportDate).filter(Boolean).sort();
+      return dates.length ? dates[dates.length - 1] : null;
+    }
+
+    function syncBroadcastDateFromExcel() {
+      const latest = latestExcelReportDate();
+      if (!latest) return;
+      const dp = document.getElementById('datePicker');
+      const dates = excelFiles.map(f => f.reportDate).filter(Boolean).sort();
+      if (dates.length) {
+        dp.min = dates[0];
+        dp.max = dates[dates.length - 1];
+      }
+      dp.value = latest;
+      state.date = latest;
+      document.getElementById('briefDateLabel').textContent = formatKRDate(latest);
+    }
+
+    function applyExcelPairToBriefing() {
+      if (!excelFiles.length) return;
+      sortExcelFilesByDate();
+      const latest = latestExcelReportDate();
+      const cur = excelFiles.find(f => f.reportDate === latest) || excelFiles[excelFiles.length - 1];
+      const prev = excelFiles.length >= 2
+        ? (excelFiles.find(f => f !== cur) || excelFiles[0])
+        : null;
+
+      const prevMap = {};
+      if (prev && prev.channels) {
+        prev.channels.forEach(c => { prevMap[c.channel] = c; });
+      }
+      const channels = (cur.channels || []).map(c => {
+        const row = { ...c };
+        if (prevMap[c.channel]) {
+          row.delta = Number(c.rating) - Number(prevMap[c.channel].rating || 0);
+        } else if (row.delta == null) {
+          row.delta = 0;
+        }
+        return row;
+      });
+
+      applyBundle({
+        date: cur.reportDate || latest || state.date,
+        prevDate: prev ? (prev.reportDate || '') : '',
+        channels,
+        prime: cur.prime || [],
+        marketTop: cur.marketTop
+      }, '엑셀 업로드');
+      syncBroadcastDateFromExcel();
+    }
+
+    async function parseExcelFile(file) {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: 'array', cellDates: false });
+      const parsed = parseNielsenWorkbook(workbook, file.name);
+      return {
+        fileName: file.name,
+        reportDate: parsed.reportDate,
+        channels: parsed.channels,
+        prime: parsed.prime,
+        marketTop: parsed.marketTop
+      };
+    }
+
+    async function handleExcelFiles(fileList) {
+      if (!fileList || !fileList.length) return;
+      if (typeof XLSX === 'undefined') {
+        showToast('엑셀 파서(SheetJS)를 불러오지 못했습니다.', false);
+        return;
+      }
+
+      let files = Array.from(fileList);
+      if (files.length > 2) {
+        showToast('최대 2개 파일만 비교할 수 있습니다. 앞의 2개만 사용합니다.', false);
+        files = files.slice(0, 2);
+      }
+
+      // 한 번에 2개 선택 → 교체 / 1개씩 → 슬롯에 추가(최대 2)
+      if (files.length === 2) {
+        excelFiles.length = 0;
+      } else if (excelFiles.length >= 2) {
+        showToast('이미 2개입니다. 초기화 후 다시 업로드하세요.', false);
+        return;
+      }
+
+      setActiveTab('compare');
+      document.getElementById('compareHint').textContent = '읽는 중…';
+
+      try {
+        for (const file of files) {
+          if (excelFiles.length >= 2) break;
+          const bundle = await parseExcelFile(file);
+          excelFiles.push(bundle);
+        }
+        sortExcelFilesByDate();
+        renderCompareSlots();
+        renderCompareTable();
+        applyExcelPairToBriefing();
+        const latest = latestExcelReportDate();
+        if (excelFiles.length === 2) {
+          showToast(`비교 준비 완료 · ${excelFiles[0].reportDate} vs ${excelFiles[1].reportDate} · 방송일 ${latest}`);
+        } else {
+          showToast(`적용됨 · 방송일 ${latest || '-'} · 하나 더 올리면 전일비 비교`);
+        }
+      } catch (e) {
+        console.error(e);
+        showToast(e.message || '엑셀 업로드 처리 실패', false);
+        renderCompareSlots();
+        renderCompareTable();
+      } finally {
+        document.getElementById('excelFileInput').value = '';
+      }
+    }
+
+    function clearExcelCompare() {
+      excelFiles.length = 0;
+      renderCompareSlots();
+      renderCompareTable();
+      showToast('엑셀 비교를 초기화했습니다');
+    }
+
+    function openExcelPicker() {
+      if (excelFiles.length >= 2) {
+        showToast('이미 2개입니다. 초기화 후 다시 업로드하세요.', false);
+        setActiveTab('compare');
+        return;
+      }
+      setActiveTab('compare');
+      document.getElementById('excelFileInput').click();
+    }
+
+    // Events
+    document.getElementById('datePicker').addEventListener('change', (e) => {
+      loadDashboardDate(e.target.value);
+    });
+
+    document.getElementById('sortSelect').addEventListener('change', (e) => {
+      const v = e.target.value;
+      if (v === 'rating_desc') { state.sortKey = 'rating'; state.sortDir = 'desc'; }
+      else if (v === 'program_desc') { state.sortKey = 'programRating'; state.sortDir = 'desc'; }
+      else if (v === 'rank_asc') { state.sortKey = 'channelRank'; state.sortDir = 'asc'; }
+      else if (v === 'delta_desc') { state.sortKey = 'delta'; state.sortDir = 'desc'; }
+      else { state.sortKey = 'channel'; state.sortDir = 'asc'; }
+      renderChannelCards();
+      renderChannelTable();
+    });
+
+    document.querySelectorAll('th.sortable').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.sortKey = key;
+          state.sortDir = key === 'channel' || key === 'channelRank' ? 'asc' : 'desc';
+        }
+        const map = {
+          rating: 'rating_desc',
+          programRating: 'program_desc',
+          channelRank: 'rank_asc',
+          delta: 'delta_desc',
+          channel: 'name_asc'
+        };
+        if (map[key]) document.getElementById('sortSelect').value = map[key];
+        renderChannelCards();
+        renderChannelTable();
+      });
+    });
+
+    document.getElementById('primeHour').addEventListener('change', (e) => {
+      state.primeHour = e.target.value;
+      renderKPIs();
+      renderPrimeTable();
+      renderChart();
+    });
+
+    document.querySelectorAll('.prime-metric-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.primeMetric = btn.dataset.primeMetric;
+        document.querySelectorAll('.prime-metric-toggle').forEach(b => {
+          const on = b.dataset.primeMetric === state.primeMetric;
+          b.classList.toggle('bg-accent-500', on);
+          b.classList.toggle('font-medium', on);
+          b.classList.toggle('bg-ink-800', !on);
+          b.classList.toggle('text-slate-300', !on);
+        });
+        renderKPIs();
+        renderPrimeTable();
+        renderChart();
+      });
+    });
+
+    document.querySelectorAll('.chart-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.chartType = btn.dataset.chart;
+        document.querySelectorAll('.chart-toggle').forEach(b => {
+          const on = b.dataset.chart === state.chartType;
+          b.classList.toggle('bg-accent-500', on);
+          b.classList.toggle('font-medium', on);
+          b.classList.toggle('bg-ink-800', !on);
+          b.classList.toggle('text-slate-300', !on);
+        });
+        renderChart();
+      });
+    });
+
+    document.getElementById('tabDaily').addEventListener('click', () => setActiveTab('daily'));
+    document.getElementById('tabCompare').addEventListener('click', () => setActiveTab('compare'));
+    document.getElementById('btnUploadExcel').addEventListener('click', openExcelPicker);
+    document.getElementById('btnCompareUpload').addEventListener('click', openExcelPicker);
+    document.getElementById('btnCompareClear').addEventListener('click', clearExcelCompare);
+    document.getElementById('excelFileInput').addEventListener('change', (e) => {
+      handleExcelFiles(e.target.files);
+    });
+
+    // Init — 기본 당일(0714), 전일(0713) 비교
+    renderCompareSlots();
+    renderCompareTable();
+    const defaultDate = (window.NIELSEN_DATA && window.NIELSEN_DATA.currentDate) || '2026-07-14';
+    if (window.NIELSEN_DATA && window.NIELSEN_DATA.days) {
+      const dates = Object.keys(window.NIELSEN_DATA.days).sort();
+      const dp = document.getElementById('datePicker');
+      if (dates.length) {
+        dp.min = dates[0];
+        dp.max = dates[dates.length - 1];
+      }
+    }
+    loadDashboardDate(defaultDate);
+  </script>
+</body>
+</html>
